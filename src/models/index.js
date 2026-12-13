@@ -7,4 +7,5 @@ module.exports = {
   Coupon: require("./Coupon"),
   Review: require("./Review"),
   FlashSale: require("./FlashSale"),
+  Reel: require("./Reel"),
 };

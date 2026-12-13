@@ -25,7 +25,7 @@ const VALID_SLUGS = [
   "women-jumpsuits",
   
   "women-shrugs",
-  "women-cardigans",
+  
 ];
 
 const productSchema = new mongoose.Schema(

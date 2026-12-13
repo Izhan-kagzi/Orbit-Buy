@@ -331,6 +331,79 @@ const uploadProfilePicture = handleUpload(
 
 /*
 =====================================================
+INSTAGRAM REEL COVER
+=====================================================
+
+Expected multipart field:
+
+cover
+
+Image only (a cover is never a video), max 8 MB.
+Stored in MongoDB GridFS like other media, and served
+from /uploads/custom/<filename>.
+=====================================================
+*/
+
+const reelCoverStorage = gridfsStorage({
+  getFilename: (req, file) => {
+    const originalExtension = path
+      .extname(file.originalname || "")
+      .toLowerCase();
+
+    return `reel-${Date.now()}-${Math.round(
+      Math.random() * 1e9
+    )}${originalExtension || ".jpg"}`;
+  },
+});
+
+const REEL_COVER_MAX_BYTES = 8 * 1024 * 1024;
+
+const reelCoverUpload = multer({
+  storage: reelCoverStorage,
+
+  fileFilter: (req, file, cb) => {
+    const mimetype = String(
+      file.mimetype || ""
+    ).toLowerCase();
+
+    if (!allowedImageTypes.includes(mimetype)) {
+      const error = new Error(
+        "Cover must be a JPG, PNG, WEBP or AVIF image."
+      );
+
+      error.code = "INVALID_FILE_TYPE";
+
+      return cb(error, false);
+    }
+
+    cb(null, true);
+  },
+
+  limits: {
+    fileSize: REEL_COVER_MAX_BYTES,
+    files: 1,
+    fields: 20,
+  },
+});
+
+const uploadReelCover = (req, res, next) => {
+  reelCoverUpload.single("cover")(req, res, (err) => {
+    if (err && err.code === "LIMIT_FILE_SIZE") {
+      const error = new Error(
+        "Cover image is too large. Maximum size is 8 MB."
+      );
+
+      error.statusCode = 400;
+
+      return next(error);
+    }
+
+    next(err);
+  });
+};
+
+/*
+=====================================================
 EXPORTS
 =====================================================
 */
@@ -353,6 +426,9 @@ module.exports.uploadFlashSaleImages =
 
 module.exports.uploadProfilePicture =
   uploadProfilePicture;
+
+module.exports.uploadReelCover =
+  uploadReelCover;
 
 /*
 -----------------------------------------------------
