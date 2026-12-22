@@ -11,6 +11,7 @@ const {
 const { calculateTotals } = require("../utils/pricing");
 const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
+const { createInvoicePdf } = require("../utils/invoicePdf");
 const {
   notifyOrderUpdate,
   notifyLiveClosed,
@@ -215,6 +216,26 @@ const getOrderById = asyncHandler(async (req, res) => {
   }
 
   res.json({ success: true, order: order.toJSON() });
+});
+
+// @route GET /api/orders/:id/invoice (customer who owns the order or staff)
+const downloadInvoice = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order) throw new ApiError(404, "Order not found.");
+  const isStaff = ["admin", "manager"].includes(req.user.role);
+  if (String(order.userId) !== req.user.id && !isStaff) {
+    throw new ApiError(404, "Order not found.");
+  }
+
+  const invoice = createInvoicePdf(order.toJSON());
+  const filename = `invoice-${String(order.id || order._id).replace(/[^a-zA-Z0-9_-]/g, "")}.pdf`;
+  res.set({
+    "Content-Type": "application/pdf",
+    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Length": invoice.length,
+    "Cache-Control": "private, no-store",
+  });
+  res.send(invoice);
 });
 
 // @route GET /api/orders/admin/all  (staff)
@@ -655,6 +676,7 @@ module.exports = {
   placeOrder,
   getMyOrders,
   getOrderById,
+  downloadInvoice,
   getAllOrders,
   updateOrderStatus,
   getStats,

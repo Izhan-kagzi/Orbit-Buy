@@ -3,6 +3,7 @@ const {
   placeOrder,
   getMyOrders,
   getOrderById,
+  downloadInvoice,
   getAllOrders,
   updateOrderStatus,
   getStats,
@@ -33,6 +34,7 @@ router.get("/admin/stats", staffOnly, getStats);
 router.get("/admin/sales", staffOnly, getSalesStats);
 router.get("/admin/cancellations", staffOnly, getCancellationRequests);
 
+router.get("/:id/invoice", downloadInvoice);
 router.get("/:id", getOrderById);
 router.post("/:id/request-cancellation", requestCancellation);
 router.put("/:id/cancellation", staffOnly, resolveCancellation);
