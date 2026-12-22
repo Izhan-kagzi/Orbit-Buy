@@ -8,4 +8,5 @@ module.exports = {
   Review: require("./Review"),
   FlashSale: require("./FlashSale"),
   Reel: require("./Reel"),
+  Complaint: require("./Complaint"),
 };

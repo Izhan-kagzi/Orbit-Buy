@@ -402,6 +402,29 @@ const uploadReelCover = (req, res, next) => {
   });
 };
 
+const complaintUpload = multer({
+  storage: gridfsStorage({
+    getFilename: (req, file) => `complaint-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname || "").toLowerCase()}`,
+  }),
+  fileFilter: (req, file, cb) => {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!allowed.includes(String(file.mimetype || "").toLowerCase())) {
+      const error = new Error("Only JPG, PNG, WEBP and PDF attachments are allowed.");
+      error.statusCode = 400;
+      return cb(error);
+    }
+    cb(null, true);
+  },
+  limits: { fileSize: 5 * 1024 * 1024, files: 5, fields: 20 },
+});
+
+const uploadComplaintFiles = (req, res, next) => {
+  complaintUpload.array("attachments", 5)(req, res, (err) => {
+    if (err?.code === "LIMIT_FILE_SIZE") err.message = "Each attachment must be 5 MB or smaller.";
+    next(err);
+  });
+};
+
 /*
 =====================================================
 EXPORTS
@@ -429,6 +452,7 @@ module.exports.uploadProfilePicture =
 
 module.exports.uploadReelCover =
   uploadReelCover;
+module.exports.uploadComplaintFiles = uploadComplaintFiles;
 
 /*
 -----------------------------------------------------

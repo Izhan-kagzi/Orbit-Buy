@@ -23,6 +23,7 @@ const settingsRoutes = require("./routes/settingsRoutes");
 const mediaRoutes = require("./routes/mediaRoutes");
 const pushRoutes = require("./routes/pushRoutes");
 const reelRoutes = require("./routes/reelRoutes");
+const complaintRoutes = require("./routes/complaintRoutes");
 
 // Error handling
 const {
@@ -296,6 +297,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/users", userRoutes);
 
 app.use("/api/reviews", reviewRoutes);
+app.use("/api/complaints", complaintRoutes);
 
 app.use("/api/push", pushRoutes);
 
