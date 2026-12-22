@@ -662,6 +662,14 @@ const getBrands = asyncHandler(async (req, res) => {
   });
 });
 
+const getCategories = asyncHandler(async (req, res) => {
+  const categories = await Product.distinct("category");
+  res.json({
+    success: true,
+    categories: categories.filter(Boolean).map(String).sort((a, b) => a.localeCompare(b)),
+  });
+});
+
 /* =========================================================
    GET PRODUCT BY ID OR SLUG
 ========================================================= */
@@ -1408,6 +1416,7 @@ const deleteProduct = asyncHandler(async (req, res) => {
 module.exports = {
   getProducts,
   getBrands,
+  getCategories,
   getProductById,
   getRelatedProducts,
   createProduct,

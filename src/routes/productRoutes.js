@@ -3,6 +3,7 @@ const express = require("express");
 const {
   getProducts,
   getBrands,
+  getCategories,
   getProductById,
   getRelatedProducts,
   createProduct,
@@ -21,6 +22,7 @@ const router = express.Router();
 
 router.get("/", getProducts);
 router.get("/brands", getBrands);
+router.get("/categories", getCategories);
 router.get("/:id", getProductById);
 router.get("/:id/related", getRelatedProducts);
 

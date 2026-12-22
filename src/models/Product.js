@@ -63,10 +63,7 @@ const productSchema = new mongoose.Schema(
     category: {
       type: String,
       required: [true, "category is required."],
-      enum: {
-        values: ["Men", "Women"],
-        message: 'category must be "Men" or "Women".',
-      },
+      trim: true,
       index: true,
     },
 
