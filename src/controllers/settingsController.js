@@ -2,6 +2,7 @@ const Settings = require("../models/Settings");
 const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
 const { invalidateMaintenanceCache } = require("../middleware/maintenanceGate");
+const { deleteMediaByPaths } = require("../utils/gridfs");
 
 const SETTINGS_KEY = "maintenance";
 
@@ -104,4 +105,61 @@ const updateMaintenance = asyncHandler(async (req, res) => {
   res.json({ success: true, maintenance: serialize(doc.maintenance) });
 });
 
-module.exports = { getMaintenanceStatus, updateMaintenance, isActive };
+const getHeroSettings = asyncHandler(async (req, res) => {
+  const doc = await Settings.findOne({ key: "hero" }).lean();
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.json({ success: true, slides: doc?.heroSlides ?? null });
+});
+
+const uploadHeroMedia = asyncHandler(async (req, res) => {
+  if (!req.file) throw new ApiError(400, "Choose an image or video file.");
+  res.status(201).json({
+    success: true,
+    media: `/uploads/custom/${req.file.filename}`,
+    type: String(req.file.mimetype).startsWith("video/") ? "video" : "image",
+  });
+});
+
+const updateHeroSettings = asyncHandler(async (req, res) => {
+  const incoming = req.body?.slides;
+  if (!Array.isArray(incoming) || incoming.length < 1 || incoming.length > 12) {
+    throw new ApiError(400, "Keep between 1 and 12 hero slides.");
+  }
+
+  const slides = incoming.map((slide, index) => {
+    const type = String(slide?.type || "");
+    const media = String(slide?.media || "").trim();
+    if (!["image", "video"].includes(type) || !media) {
+      throw new ApiError(400, `Hero slide ${index + 1} needs valid image or video media.`);
+    }
+    return {
+      id: String(slide.id || `hero-${index + 1}`),
+      type,
+      media,
+      tag: String(slide.tag || "").trim().slice(0, 120),
+      title: String(slide.title || "").trim().slice(0, 180),
+      primaryButton: String(slide.primaryButton || "Shop Now").trim().slice(0, 60),
+      primaryLink: String(slide.primaryLink || "/").trim().slice(0, 300),
+      secondaryButton: String(slide.secondaryButton || "").trim().slice(0, 60),
+      secondaryLink: String(slide.secondaryLink || "/shop").trim().slice(0, 300),
+    };
+  });
+
+  const doc = await Settings.findOne({ key: "hero" }) || new Settings({ key: "hero" });
+  const previousMedia = (doc.heroSlides || []).map((slide) => slide.media);
+  doc.heroSlides = slides;
+  await doc.save();
+
+  const nextMedia = new Set(slides.map((slide) => slide.media));
+  await deleteMediaByPaths(previousMedia.filter((media) => !nextMedia.has(media)));
+  res.json({ success: true, slides: doc.heroSlides });
+});
+
+module.exports = {
+  getMaintenanceStatus,
+  updateMaintenance,
+  getHeroSettings,
+  uploadHeroMedia,
+  updateHeroSettings,
+  isActive,
+};

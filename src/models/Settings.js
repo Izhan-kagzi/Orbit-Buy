@@ -36,10 +36,23 @@ const maintenanceSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const heroSlideSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  type: { type: String, enum: ["image", "video"], required: true },
+  media: { type: String, required: true },
+  tag: { type: String, default: "", maxlength: 120 },
+  title: { type: String, default: "", maxlength: 180 },
+  primaryButton: { type: String, default: "Shop Now", maxlength: 60 },
+  primaryLink: { type: String, default: "/", maxlength: 300 },
+  secondaryButton: { type: String, default: "", maxlength: 60 },
+  secondaryLink: { type: String, default: "/shop", maxlength: 300 },
+}, { _id: false });
+
 const settingsSchema = new mongoose.Schema(
   {
     key: { type: String, required: true, unique: true },
     maintenance: { type: maintenanceSchema, default: () => ({}) },
+    heroSlides: { type: [heroSlideSchema], default: undefined },
   },
   baseOptions
 );

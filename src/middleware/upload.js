@@ -425,6 +425,29 @@ const uploadComplaintFiles = (req, res, next) => {
   });
 };
 
+const heroMediaUpload = multer({
+  storage: gridfsStorage({
+    getFilename: (req, file) => `hero-${Date.now()}-${Math.round(Math.random() * 1e9)}${path.extname(file.originalname || "").toLowerCase()}`,
+  }),
+  fileFilter: (req, file, cb) => {
+    const mimetype = String(file.mimetype || "").toLowerCase();
+    if (![...allowedImageTypes, ...allowedVideoTypes].includes(mimetype)) {
+      const error = new Error("Hero media must be a JPG, PNG, WEBP, AVIF image or MP4, WEBM, MOV video.");
+      error.statusCode = 400;
+      return cb(error);
+    }
+    cb(null, true);
+  },
+  limits: { fileSize: 100 * 1024 * 1024, files: 1 },
+});
+
+const uploadHeroMedia = (req, res, next) => {
+  heroMediaUpload.single("media")(req, res, (err) => {
+    if (err?.code === "LIMIT_FILE_SIZE") err.message = "Hero video must be 100 MB or smaller.";
+    next(err);
+  });
+};
+
 /*
 =====================================================
 EXPORTS
@@ -453,6 +476,7 @@ module.exports.uploadProfilePicture =
 module.exports.uploadReelCover =
   uploadReelCover;
 module.exports.uploadComplaintFiles = uploadComplaintFiles;
+module.exports.uploadHeroMedia = uploadHeroMedia;
 
 /*
 -----------------------------------------------------
