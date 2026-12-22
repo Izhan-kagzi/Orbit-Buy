@@ -8,6 +8,7 @@ const {
   updateOrderStatus,
   getStats,
   getSalesStats,
+  downloadSalesStatsPdf,
   requestCancellation,
   getCancellationRequests,
   resolveCancellation,
@@ -15,7 +16,7 @@ const {
   streamOrders,
   closeLiveTracking,
 } = require("../controllers/orderController");
-const { protect, staffOnly } = require("../middleware/auth");
+const { protect, adminOnly, staffOnly } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -31,6 +32,7 @@ router.get("/stream", streamOrders);
 /* Admin / manager — declared before "/:id" so they aren't shadowed. */
 router.get("/admin/all", staffOnly, getAllOrders);
 router.get("/admin/stats", staffOnly, getStats);
+router.get("/admin/sales/:period/pdf", adminOnly, downloadSalesStatsPdf);
 router.get("/admin/sales", staffOnly, getSalesStats);
 router.get("/admin/cancellations", staffOnly, getCancellationRequests);
 

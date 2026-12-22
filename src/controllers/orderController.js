@@ -12,6 +12,7 @@ const { calculateTotals } = require("../utils/pricing");
 const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
 const { createInvoicePdf } = require("../utils/invoicePdf");
+const { createSalesReportPdf } = require("../utils/salesReportPdf");
 const {
   notifyOrderUpdate,
   notifyLiveClosed,
@@ -372,9 +373,7 @@ const MONTH_NAMES = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-// @route GET /api/orders/admin/sales?period=weekly|monthly|yearly  (staff)
-const getSalesStats = asyncHandler(async (req, res) => {
-  const period = req.query.period || "weekly";
+const calculateSalesStats = async (period) => {
   const now = new Date();
 
   const buckets = [];
@@ -484,14 +483,32 @@ const getSalesStats = asyncHandler(async (req, res) => {
       ? 100
       : 0;
 
-  res.json({
-    success: true,
+  return {
     period,
     data,
     totalSales,
     totalOrders,
     changePercent,
+  };
+};
+
+// @route GET /api/orders/admin/sales?period=weekly|monthly|yearly (staff)
+const getSalesStats = asyncHandler(async (req, res) => {
+  const report = await calculateSalesStats(req.query.period || "weekly");
+  res.json({ success: true, ...report });
+});
+
+// @route GET /api/orders/admin/sales/:period/pdf (admin only)
+const downloadSalesStatsPdf = asyncHandler(async (req, res) => {
+  const report = await calculateSalesStats(req.params.period);
+  const pdf = createSalesReportPdf(report);
+  res.set({
+    "Content-Type": "application/pdf",
+    "Content-Disposition": `attachment; filename="sales-statistic-${report.period}.pdf"`,
+    "Content-Length": pdf.length,
+    "Cache-Control": "private, no-store",
   });
+  res.send(pdf);
 });
 
 // @route POST /api/orders/:id/request-cancellation  { reason }
@@ -681,6 +698,7 @@ module.exports = {
   updateOrderStatus,
   getStats,
   getSalesStats,
+  downloadSalesStatsPdf,
   requestCancellation,
   getCancellationRequests,
   resolveCancellation,
