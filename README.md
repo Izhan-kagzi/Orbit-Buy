@@ -100,6 +100,9 @@ The server is configured through environment variables.
 | `STRIPE_PUBLISHABLE_KEY` | Stripe publishable key |
 | `REVIEW_AUTO_APPROVE` | Publish reviews without moderation |
 | `UPLOAD_DIR` | Custom location for uploaded files |
+| `KEEP_ALIVE_ENABLED` | Set to `false` to disable the built-in periodic Render health ping (enabled by default when a public URL is available) |
+| `KEEP_ALIVE_URL` | Optional public backend base URL for the ping; defaults to Render's `RENDER_EXTERNAL_URL` |
+| `KEEP_ALIVE_INTERVAL_MS` | Ping interval in milliseconds; defaults to 10 minutes (minimum 1 minute) |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Enable push notifications for live order tracking |
 
 ---
@@ -116,7 +119,7 @@ The server is configured through environment variables.
 
 ## Deployment
 
-The API is designed for container-style hosting such as Render, with MongoDB Atlas for data. Set the environment variables above, expose the health endpoint to your platform's health checks, and use a persistent disk or GridFS for uploaded media. Live order tracking runs in a single process; scaling across multiple instances requires a shared message channel.
+The API is designed for container-style hosting such as Render, with MongoDB Atlas for data. It exposes `GET /api/health` for platform health checks and, when `RENDER_EXTERNAL_URL` is available, pings that endpoint every 10 minutes by default to help keep a free Render web service warm. Set `KEEP_ALIVE_URL` if the public backend URL is not supplied automatically. This ping is best-effort and does not replace an external uptime monitor if you need independent availability checks. Use a persistent disk or GridFS for uploaded media. Live order tracking runs in a single process; scaling across multiple instances requires a shared message channel.
 
 ---
 
