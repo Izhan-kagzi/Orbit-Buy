@@ -114,9 +114,9 @@ function initPush() {
 }
 
 async function pushToUser(userId, notification) {
-  if (!initPush()) return;
+  if (!initPush()) return 0;
   const subs = await PushSubscription.find({ userId: String(userId) });
-  await Promise.all(
+  const results = await Promise.all(
     subs.map(async (sub) => {
       try {
         await webpush.sendNotification(
@@ -124,6 +124,7 @@ async function pushToUser(userId, notification) {
           JSON.stringify(notification),
           { TTL: 60 * 60 * 24 }
         );
+        return true;
       } catch (err) {
         // 404/410 = subscription expired or revoked.
         if (err.statusCode === 404 || err.statusCode === 410) {
@@ -131,9 +132,52 @@ async function pushToUser(userId, notification) {
         } else {
           console.warn("[push] send failed:", err.statusCode || err.message);
         }
+        return false;
       }
     })
   );
+  return results.filter(Boolean).length;
+}
+
+/** Send one push reminder for carts left unchanged for a day. */
+async function sendAbandonedCartReminders() {
+  if (!initPush()) return;
+  const Cart = require("../models/Cart");
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const carts = await Cart.find({
+    updatedAt: { $lte: cutoff },
+    items: { $exists: true, $not: { $size: 0 } },
+    $or: [
+      { reminderSentForUpdateAt: null },
+      { reminderSentForUpdateAt: { $lt: cutoff } },
+    ],
+  }).select("user items updatedAt reminderSentForUpdateAt").lean();
+
+  for (const cart of carts) {
+    // Claim this cart revision before sending so multiple server instances
+    // cannot notify the same customer for the same unchanged cart.
+    const claimed = await Cart.updateOne(
+      {
+        _id: cart._id,
+        updatedAt: cart.updatedAt,
+        $or: [
+          { reminderSentForUpdateAt: null },
+          { reminderSentForUpdateAt: { $lt: cutoff } },
+        ],
+      },
+      { $set: { reminderSentForUpdateAt: cart.updatedAt } }
+    );
+    if (!claimed.modifiedCount) continue;
+
+    const itemCount = cart.items.reduce((sum, item) => sum + (item.quantity || 1), 0);
+    await pushToUser(cart.user, {
+      type: "cart:reminder",
+      title: "Your Orbit Buy cart is waiting",
+      body: `${itemCount} ${itemCount === 1 ? "item is" : "items are"} still in your cart. Pick up where you left off.`,
+      tag: "abandoned-cart",
+      url: "/cart",
+    });
+  }
 }
 
 /* --------------------------- Public helpers --------------------------- */
@@ -178,4 +222,5 @@ module.exports = {
   notifyOrderUpdate,
   notifyLiveClosed,
   initPush,
+  sendAbandonedCartReminders,
 };

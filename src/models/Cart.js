@@ -19,6 +19,9 @@ const cartSchema = new mongoose.Schema(
       index: true,
     },
     items: { type: [cartItemSchema], default: [] },
+    // The cart.updatedAt value that has already triggered a reminder.
+    // A cart edit changes updatedAt and makes it eligible again after 24h.
+    reminderSentForUpdateAt: { type: Date, default: null },
   },
   baseOptions
 );

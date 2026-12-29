@@ -12,6 +12,7 @@ const PORT = process.env.PORT || 5000;
 
 let server;
 let keepAliveTimer;
+let cartReminderTimer;
 
 // Render free web services may sleep after a period without traffic. When
 // Render provides its public URL, periodically request the existing health
@@ -70,6 +71,14 @@ async function start() {
     server = app.listen(PORT, "0.0.0.0", () => {
       console.log("==============================================");
       startKeepAlive();
+      const { sendAbandonedCartReminders } = require("./src/services/liveOrders");
+      const runCartReminders = () =>
+        sendAbandonedCartReminders().catch((error) =>
+          console.warn("[cart reminders] scan failed:", error.message)
+        );
+      runCartReminders();
+      cartReminderTimer = setInterval(runCartReminders, 15 * 60 * 1000);
+      cartReminderTimer.unref();
       console.log("🛒 Orbit Buy API");
       console.log(`🚀 Server running on port ${PORT}`);
       console.log(`🌐 Local: http://localhost:${PORT}`);
@@ -95,6 +104,7 @@ async function shutdown(signal) {
 
   try {
     if (keepAliveTimer) clearInterval(keepAliveTimer);
+    if (cartReminderTimer) clearInterval(cartReminderTimer);
     // ----------------------------------------------------------
     // Stop accepting new HTTP requests
     // ----------------------------------------------------------
