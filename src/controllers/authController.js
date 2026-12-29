@@ -4,6 +4,7 @@ const User = require("../models/User");
 const Cart = require("../models/Cart");
 const Wishlist = require("../models/Wishlist");
 const ManagerActivity = require("../models/ManagerActivity");
+const SecurityEvent = require("../models/SecurityEvent");
 
 const { signToken } = require("../utils/jwt");
 const ApiError = require("../utils/ApiError");
@@ -14,6 +15,12 @@ const path = require("path");
 
 const EMAIL_RE =
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const recordSecurityEvent = (data) => SecurityEvent.create({
+  ...data,
+  ip: data.ip || "",
+  userAgent: data.userAgent || "",
+}).catch((error) => console.error("[security-event] log failed:", error.message));
 
 /*
 =====================================================
@@ -169,6 +176,7 @@ const login = asyncHandler(async (req, res) => {
     }).select("+password");
 
   if (!user) {
+    await recordSecurityEvent({ type: "login_failed", email: normalizedEmail, role: "unknown", reason: "Invalid credentials", ip: req.ip, userAgent: req.get("user-agent") });
     throw new ApiError(
       401,
       "Invalid email or password."
@@ -182,6 +190,7 @@ const login = asyncHandler(async (req, res) => {
     );
 
   if (!isMatch) {
+    await recordSecurityEvent({ type: "login_failed", userId: String(user._id), email: normalizedEmail, userName: user.name, role: user.role || "customer", reason: "Invalid credentials", ip: req.ip, userAgent: req.get("user-agent") });
     throw new ApiError(
       401,
       "Invalid email or password."
@@ -189,6 +198,19 @@ const login = asyncHandler(async (req, res) => {
   }
 
   const userId = String(user._id);
+
+  if (["admin", "manager"].includes(user.role)) {
+    const ip = req.ip || "";
+    const userAgent = req.get("user-agent") || "";
+    const previous = await SecurityEvent.findOne({ userId, type: "login_success" }).sort({ createdAt: -1 }).lean();
+    const unusual = Boolean(previous && (previous.ip !== ip || previous.userAgent !== userAgent));
+    await recordSecurityEvent({
+      userId, email: user.email, userName: user.name, role: user.role,
+      type: "login_success", unusual,
+      reason: unusual ? "IP address or browser differs from the previous staff sign-in" : "",
+      ip, userAgent,
+    });
+  }
 
   const token = signToken({
     id: userId,

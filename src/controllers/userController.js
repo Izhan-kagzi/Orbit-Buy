@@ -5,6 +5,7 @@ const Cart = require("../models/Cart");
 const Wishlist = require("../models/Wishlist");
 const Review = require("../models/Review");
 const ManagerActivity = require("../models/ManagerActivity");
+const SecurityEvent = require("../models/SecurityEvent");
 const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
 
@@ -173,6 +174,14 @@ const getStaffActivity = asyncHandler(async (req, res) => {
   })) });
 });
 
+// @route GET /api/users/security-history?limit=100 (admin only)
+const getSecurityHistory = asyncHandler(async (req, res) => {
+  const parsedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 250) : 100;
+  const events = await SecurityEvent.find({}).sort({ createdAt: -1 }).limit(limit).lean();
+  res.json({ success: true, events: events.map((event) => ({ ...event, id: String(event._id) })) });
+});
+
 // @route PUT /api/users/:id/role  (admin only)  { role: "manager" | "customer" }
 // Deliberately does NOT accept "admin" — promoting someone to full
 // admin isn't something this endpoint should allow.
@@ -275,6 +284,7 @@ module.exports = {
   getManagers,
   getManagerActivity,
   getStaffActivity,
+  getSecurityHistory,
   setUserRole,
   createManager,
   deleteUser,
