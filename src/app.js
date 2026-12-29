@@ -18,6 +18,7 @@ const couponRoutes = require("./routes/couponRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const userRoutes = require("./routes/userRoutes");
+const returnRoutes = require("./routes/returnRoutes");
 const reviewRoutes = require("./routes/reviewRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
 const mediaRoutes = require("./routes/mediaRoutes");
@@ -295,6 +296,7 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/payments", paymentRoutes);
 
 app.use("/api/users", userRoutes);
+app.use("/api/returns", returnRoutes);
 
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/complaints", complaintRoutes);

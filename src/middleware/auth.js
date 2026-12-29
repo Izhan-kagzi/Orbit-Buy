@@ -105,6 +105,7 @@ const protect = asyncHandler(async (req, res, next) => {
     else if (/^\/api\/products\/[^/]+$/.test(path) && method === "DELETE") { activityType = "product"; activityAction = `Deleted product: ${path.split("/").pop()}`; }
     else if (/^\/api\/users\/[^/]+\/role$/.test(path) && method === "PUT") { activityType = "customer"; activityAction = `Changed customer status to ${req.body?.role || "updated"}`; }
     else if (/^\/api\/orders\/[^/]+\/status$/.test(path) && method === "PUT") { activityType = "customer"; activityAction = `Updated order/customer status to ${req.body?.status || "updated"}`; }
+    else if (/^\/api\/returns\/[^/]+\/review$/.test(path) && method === "PUT") { activityType = "customer"; activityAction = `${req.body?.action === "approve" ? "Approved" : "Rejected"} a return request`; }
   }
 
   // ---------------------------------------------------------
