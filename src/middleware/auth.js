@@ -94,19 +94,35 @@ const protect = asyncHandler(async (req, res, next) => {
     role: user.role || "customer",
   };
 
+  // Human readable staff actions; keep routine reads out of the activity feed.
+  const method = req.method.toUpperCase();
+  const path = req.originalUrl.split("?")[0] || "";
+  let activityAction = "";
+  let activityType = "request";
+  if (["admin", "manager"].includes(req.user.role)) {
+    if (path === "/api/products" && method === "POST") { activityType = "product"; activityAction = `Added product: ${req.body?.name || "New product"}`; }
+    else if (/^\/api\/products\/[^/]+$/.test(path) && method === "PUT") { activityType = "product"; activityAction = `Edited product: ${req.body?.name || path.split("/").pop()}`; }
+    else if (/^\/api\/products\/[^/]+$/.test(path) && method === "DELETE") { activityType = "product"; activityAction = `Deleted product: ${path.split("/").pop()}`; }
+    else if (/^\/api\/users\/[^/]+\/role$/.test(path) && method === "PUT") { activityType = "customer"; activityAction = `Changed customer status to ${req.body?.role || "updated"}`; }
+    else if (/^\/api\/orders\/[^/]+\/status$/.test(path) && method === "PUT") { activityType = "customer"; activityAction = `Updated order/customer status to ${req.body?.status || "updated"}`; }
+  }
+
   // ---------------------------------------------------------
   // MANAGER ACTIVITY TRACKING
   // ---------------------------------------------------------
 
   if (
-    req.user.role === "manager" &&
+    ["manager", "admin"].includes(req.user.role) && activityAction &&
     req.originalUrl !== "/api/auth/logout"
   ) {
     res.once("finish", () => {
+      if (res.statusCode >= 400) return;
       ManagerActivity.create({
         managerId: req.user.id,
-        type: "request",
-        action: `${req.method} ${req.path}`,
+        type: activityType,
+        action: activityAction,
+        actorName: req.user.name,
+        actorRole: req.user.role,
         method: req.method,
         path: req.originalUrl,
         statusCode: res.statusCode,

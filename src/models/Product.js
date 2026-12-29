@@ -138,6 +138,10 @@ const productSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    lastAction: { type: String, enum: ["added", "edited"], default: "added", index: true },
+    lastActionByRole: { type: String, enum: ["manager", "admin"], default: null },
+    lastActionByName: { type: String, default: "" },
+    lastActionAt: { type: Date, default: Date.now },
   },
   {
     ...baseOptions,

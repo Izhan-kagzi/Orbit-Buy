@@ -203,6 +203,8 @@ const login = asyncHandler(async (req, res) => {
   if (user.role === "manager") {
     ManagerActivity.create({
       managerId: userId,
+      actorName: user.name,
+      actorRole: user.role,
       type: "login",
       action: "Manager logged in",
       method: req.method,
@@ -289,6 +291,8 @@ const logout = asyncHandler(
     ) {
       await ManagerActivity.create({
         managerId: req.user.id,
+        actorName: req.user.name,
+        actorRole: req.user.role,
         type: "logout",
         action: "Manager logged out",
         method: req.method,

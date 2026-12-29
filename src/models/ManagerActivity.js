@@ -19,9 +19,11 @@ const managerActivitySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    actorName: { type: String, default: "" },
+    actorRole: { type: String, enum: ["manager", "admin"], default: "manager", index: true },
     type: {
       type: String,
-      enum: ["login", "logout", "request"],
+      enum: ["login", "logout", "request", "product", "customer"],
       required: true,
       index: true,
     },

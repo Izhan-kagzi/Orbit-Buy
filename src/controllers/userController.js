@@ -123,6 +123,8 @@ const getManagerActivity = asyncHandler(async (req, res) => {
   const normalized = activities.map((item) => ({
     id: String(item._id),
     managerId: String(item.managerId),
+    actorName: item.actorName || manager.name,
+    actorRole: item.actorRole || "manager",
     type: item.type,
     action: item.action,
     method: item.method,
@@ -153,6 +155,22 @@ const getManagerActivity = asyncHandler(async (req, res) => {
       lastLogoutAt,
     },
   });
+});
+
+// @route GET /api/users/activity?limit=30 (admin only)
+const getStaffActivity = asyncHandler(async (req, res) => {
+  const parsedLimit = Number.parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 150) : 30;
+  const activity = await ManagerActivity.find({})
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+  const users = await User.find({ _id: { $in: activity.map((item) => item.managerId) } }).select("name role").lean();
+  const userMap = new Map(users.map((user) => [String(user._id), user]));
+  res.json({ success: true, activity: activity.map((item) => ({
+    id: String(item._id), type: item.type, action: item.action, actorRole: item.actorRole || userMap.get(String(item.managerId))?.role || "manager",
+    actorName: item.actorName || userMap.get(String(item.managerId))?.name || "Staff member", statusCode: item.statusCode, createdAt: item.createdAt,
+  })) });
 });
 
 // @route PUT /api/users/:id/role  (admin only)  { role: "manager" | "customer" }
@@ -256,6 +274,7 @@ module.exports = {
   getAllUsers,
   getManagers,
   getManagerActivity,
+  getStaffActivity,
   setUserRole,
   createManager,
   deleteUser,

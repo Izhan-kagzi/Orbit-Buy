@@ -1040,6 +1040,10 @@ const createProduct = asyncHandler(async (req, res) => {
   const body = normalizeProductBody(
     req.body
   );
+  body.lastAction = "added";
+  body.lastActionByRole = req.user?.role || null;
+  body.lastActionByName = req.user?.name || "";
+  body.lastActionAt = new Date();
 
   /* -------------------------------------------------------
      Uploaded images
@@ -1175,6 +1179,10 @@ const updateProduct = asyncHandler(async (req, res) => {
     normalizeProductBody(
       req.body
     );
+  body.lastAction = "edited";
+  body.lastActionByRole = req.user?.role || null;
+  body.lastActionByName = req.user?.name || "";
+  body.lastActionAt = new Date();
 
   /* -------------------------------------------------------
      Uploaded images

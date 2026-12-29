@@ -3,6 +3,7 @@ const {
   getAllUsers,
   getManagers,
   getManagerActivity,
+  getStaffActivity,
   setUserRole,
   createManager,
   deleteUser,
@@ -15,6 +16,7 @@ router.use(protect, adminOnly);
 
 router.get("/", getAllUsers);
 router.get("/managers", getManagers);
+router.get("/activity", getStaffActivity);
 router.get("/managers/:id/activity", getManagerActivity);
 router.post("/managers", createManager);
 router.put("/:id/role", setUserRole);
