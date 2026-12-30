@@ -151,7 +151,7 @@ function selectCandidates(products, query, limit = 24) {
 // { productIds: [id, id, ...] }
 // ============================================================
 const compareProducts = asyncHandler(async (req, res) => {
-  const { productIds } = req.body || {};
+  const { productIds, needs = "" } = req.body || {};
 
   if (!Array.isArray(productIds) || productIds.length < 2) {
     throw new ApiError(400, "Provide at least 2 productIds to compare.");
@@ -178,17 +178,21 @@ Compare these Orbit Buy clothing products for a shopper.
 PRODUCTS:
 ${JSON.stringify(products.map(toPromptProduct))}
 
+SHOPPER PRIORITIES:
+${String(needs || "No specific priority provided; infer the strongest general use case from the product details.").trim().slice(0, 400)}
+
 Return ONLY this JSON shape:
 {
   "summary": "2-3 sentence overview",
   "points": [
     {"label":"Best Value","productId":"<id>","reason":"one short sentence"},
-    {"label":"Best Quality/Rating","productId":"<id>","reason":"one short sentence"},
-    {"label":"Best For","productId":"<id>","reason":"one short sentence"}
+    {"label":"Best Rated","productId":"<id>","reason":"one short sentence"},
+    {"label":"Best Fit","productId":"<id>","reason":"one short sentence based on shopper priorities"}
   ],
   "recommendation": {"productId":"<id>","reason":"1-2 sentence justification"}
 }
 
+Always return exactly these three winner labels: Best Value, Best Rated, and Best Fit. Best Fit should reflect the shopper priorities above; if none were provided, state the general use case that best matches the catalog details.
 Use ONLY these product IDs: ${products.map((p) => p.id).join(", ")}.
 Never invent products or IDs. Return JSON only.
 `;
@@ -214,14 +218,6 @@ Never invent products or IDs. Return JSON only.
   }
 
   const validIds = new Set(products.map((p) => normalizeId(p.id)));
-  const points = Array.isArray(parsed.points)
-    ? parsed.points.filter((x) => validIds.has(normalizeId(x?.productId))).map((x) => ({
-        label: String(x.label || "Highlight"),
-        productId: normalizeId(x.productId),
-        reason: String(x.reason || "A strong option based on the catalog data."),
-      })).slice(0, 3)
-    : [];
-
   let recommendation = null;
   if (parsed.recommendation && validIds.has(normalizeId(parsed.recommendation.productId))) {
     recommendation = {
@@ -229,6 +225,51 @@ Never invent products or IDs. Return JSON only.
       reason: String(parsed.recommendation.reason || "Best overall match based on the catalog data."),
     };
   }
+
+  const pointByLabel = new Map();
+  for (const point of Array.isArray(parsed.points) ? parsed.points : []) {
+    const productId = normalizeId(point?.productId);
+    if (!validIds.has(productId)) continue;
+    const rawLabel = String(point?.label || "").toLowerCase();
+    const label = rawLabel.includes("value")
+      ? "Best Value"
+      : rawLabel.includes("rated") || rawLabel.includes("rating") || rawLabel.includes("quality")
+        ? "Best Rated"
+        : rawLabel.includes("fit") || rawLabel.includes("for")
+          ? "Best Fit"
+          : "";
+    if (label && !pointByLabel.has(label)) pointByLabel.set(label, point);
+  }
+
+  const lowestPrice = [...products].sort((a, b) => Number(a.price) - Number(b.price))[0];
+  const highestRated = [...products].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0))[0];
+  const bestFitId = recommendation?.productId || normalizeId(highestRated.id);
+  const points = [
+    {
+      label: "Best Value",
+      fallbackId: normalizeId(lowestPrice.id),
+      fallbackReason: "Lowest current price among the compared options.",
+    },
+    {
+      label: "Best Rated",
+      fallbackId: normalizeId(highestRated.id),
+      fallbackReason: "Highest customer rating among the compared options.",
+    },
+    {
+      label: "Best Fit",
+      fallbackId: bestFitId,
+      fallbackReason: needs
+        ? "Strongest match for the priorities you shared, based on the listed details."
+        : "Strongest general use case based on the listed product details.",
+    },
+  ].map(({ label, fallbackId, fallbackReason }) => {
+    const point = label === "Best Rated" ? null : pointByLabel.get(label);
+    return {
+      label,
+      productId: point ? normalizeId(point.productId) : fallbackId,
+      reason: String(point?.reason || fallbackReason),
+    };
+  });
 
   res.json({
     success: true,
@@ -238,6 +279,88 @@ Never invent products or IDs. Return JSON only.
       points,
       recommendation,
     },
+  });
+});
+
+// ============================================================
+// COMPARISON FOLLOW-UP
+// POST /api/ai/compare/follow-up
+// { productIds: [id, id, ...], question: "...", history: [...] }
+// ============================================================
+const compareFollowUp = asyncHandler(async (req, res) => {
+  const { productIds, question } = req.body || {};
+  const shopperQuestion = String(question || "").trim().slice(0, 400);
+
+  if (!Array.isArray(productIds) || productIds.length < 2 || productIds.length > 4) {
+    throw new ApiError(400, "Choose 2 to 4 products to ask a follow-up question.");
+  }
+  if (!shopperQuestion) {
+    throw new ApiError(400, "Enter a question about these products.");
+  }
+
+  const uniqueIds = [...new Set(productIds.map(normalizeId).filter(Boolean))];
+  const found = await Product.find({ _id: { $in: uniqueIds } });
+  const foundMap = new Map(found.map((p) => [String(p._id), p.toJSON()]));
+  const products = uniqueIds.map((id) => foundMap.get(id)).filter(Boolean);
+
+  if (products.length < 2) {
+    throw new ApiError(404, "Couldn't find enough of those products.");
+  }
+
+  const history = Array.isArray(req.body?.history)
+    ? req.body.history.slice(-4).map((item) => ({
+        question: String(item?.question || "").trim().slice(0, 250),
+        answer: String(item?.answer || "").trim().slice(0, 400),
+      })).filter((item) => item.question && item.answer)
+    : [];
+
+  const prompt = `
+You are Orbit Buy's product comparison assistant. Answer the shopper's follow-up using only these selected products and their catalog details.
+
+PRODUCTS:
+${JSON.stringify(products.map(toPromptProduct))}
+
+RECENT QUESTIONS AND ANSWERS:
+${JSON.stringify(history)}
+
+SHOPPER'S QUESTION:
+${shopperQuestion}
+
+Return only JSON in this shape:
+{"answer":"A concise, practical answer that directly compares the selected products.","recommendedProductId":"<one supplied id or empty string>"}
+
+Use only the supplied products. Never invent features, materials, or product IDs. If the catalog doesn't include enough information, say so. Recommend one product only when the available details support a clear choice. Supplied IDs: ${products.map((p) => p.id).join(", ")}.
+`;
+
+  let text;
+  try {
+    text = await callGroq({
+      system: "You are Orbit Buy's helpful product comparison assistant. Return valid JSON only.",
+      prompt,
+      temperature: 0.2,
+    });
+  } catch (error) {
+    console.error("Groq comparison follow-up error:", error);
+    throw new ApiError(502, "The AI comparison service is unavailable right now. Please try again.");
+  }
+
+  let parsed;
+  try {
+    parsed = extractJson(text);
+  } catch (error) {
+    console.error("Groq comparison follow-up JSON error:", error.message);
+    throw new ApiError(502, "The AI returned an invalid answer. Please try again.");
+  }
+
+  const validIds = new Set(products.map((p) => normalizeId(p.id)));
+  const recommendedProductId = validIds.has(normalizeId(parsed.recommendedProductId))
+    ? normalizeId(parsed.recommendedProductId)
+    : "";
+
+  res.json({
+    success: true,
+    answer: String(parsed.answer || "I couldn't make a confident comparison from the available product details."),
+    recommendedProductId,
   });
 });
 
@@ -411,4 +534,4 @@ ${aiCandidates.map((p) => p.id).join(", ")}
   });
 });
 
-module.exports = { compareProducts, recommendProducts };
+module.exports = { compareProducts, compareFollowUp, recommendProducts };
