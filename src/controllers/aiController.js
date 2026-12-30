@@ -254,6 +254,24 @@ const recommendProducts = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Tell the AI what you're looking for.");
   }
 
+  const conversation = Array.isArray(req.body?.conversation)
+    ? req.body.conversation
+        .slice(-8)
+        .filter((turn) => ["user", "assistant"].includes(turn?.role))
+        .map((turn) => ({
+          role: turn.role,
+          content: String(turn.content || "").trim().slice(0, 300),
+        }))
+        .filter((turn) => turn.content)
+    : [];
+  const feedback = req.body?.feedback || {};
+  const likedIds = Array.isArray(feedback.likedProductIds)
+    ? [...new Set(feedback.likedProductIds.map(normalizeId).filter(Boolean))].slice(-6)
+    : [];
+  const dislikedIds = Array.isArray(feedback.dislikedProductIds)
+    ? [...new Set(feedback.dislikedProductIds.map(normalizeId).filter(Boolean))].slice(-6)
+    : [];
+
   const filter = { stock: { $gt: 0 } };
 
   if (category && category !== "All") {
@@ -263,7 +281,10 @@ const recommendProducts = asyncHandler(async (req, res) => {
     );
   }
 
-  const candidates = (await Product.find(filter)).map((p) => p.toJSON());
+  const availableProducts = (await Product.find(filter)).map((p) => p.toJSON());
+  const feedbackProducts = availableProducts.filter((product) => likedIds.includes(normalizeId(product.id)));
+  const excludedIds = new Set([...likedIds, ...dislikedIds]);
+  const candidates = availableProducts.filter((product) => !excludedIds.has(normalizeId(product.id)));
 
   if (candidates.length === 0) {
     return res.json({
@@ -277,7 +298,11 @@ const recommendProducts = asyncHandler(async (req, res) => {
   // sent up to 120 products and produced a 15,830-token request, while the
   // user's Groq tier has an 8,000 TPM limit. Keep the AI input comfortably
   // below that limit by ranking locally and sending only 24 compact products.
-  const aiCandidates = selectCandidates(candidates, shopperQuery, 24);
+  const priorUserRequests = conversation
+    .filter((turn) => turn.role === "user")
+    .map((turn) => turn.content);
+  const searchContext = [shopperQuery, ...priorUserRequests].join(" ");
+  const aiCandidates = selectCandidates(candidates, searchContext, 24);
   const promptProducts = aiCandidates.map(toPromptProduct);
 
   const prompt = `
@@ -285,6 +310,15 @@ You are Orbit Buy's friendly AI shopping stylist.
 
 SHOPPER REQUEST:
 ${shopperQuery.slice(0, 500)}
+
+RECENT CONVERSATION:
+${JSON.stringify(conversation)}
+
+SHOPPER FEEDBACK:
+Liked style examples (use these to find similar products, but do not recommend the exact same item):
+${JSON.stringify(feedbackProducts.map(toPromptProduct))}
+Products marked "not my style" (never recommend these again in this session):
+${JSON.stringify(dislikedIds)}
 
 SELECTED CATEGORY:
 ${category || "All"}
@@ -294,6 +328,7 @@ ${JSON.stringify(promptProducts)}
 
 Choose the 3 to 6 BEST matching products.
 Consider clothing type, gender/category, budget, occasion, style, description, rating, stock, brand and sizes.
+Treat recent conversation and feedback as the shopper's preferences. Keep earlier constraints unless the latest request changes them. Treat the current shopper request as the newest instruction.
 
 Return ONLY valid JSON in exactly this shape:
 {
@@ -308,6 +343,8 @@ Rules:
 - Never invent products or product IDs.
 - Every productId must exactly match a supplied ID.
 - Only recommend products with stock greater than 0.
+- Never recommend any product marked "not my style" or any exact liked style example.
+- Use liked examples to find similar styles when available.
 - Return at most 6 recommendations.
 - Return JSON only.
 
