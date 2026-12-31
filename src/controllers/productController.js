@@ -5,6 +5,7 @@ const Wishlist = require("../models/Wishlist");
 const ApiError = require("../utils/ApiError");
 const asyncHandler = require("../utils/asyncHandler");
 const { deleteMediaByPaths } = require("../utils/gridfs");
+const { pushToUser } = require("../services/liveOrders");
 
 const { VALID_SLUGS } = Product;
 
@@ -1175,6 +1176,8 @@ const updateProduct = asyncHandler(async (req, res) => {
     );
   }
 
+  const previousPrice = Number(product.price);
+
   const body =
     normalizeProductBody(
       req.body
@@ -1302,6 +1305,20 @@ const updateProduct = asyncHandler(async (req, res) => {
   );
 
   await product.save();
+
+  if (Number(product.price) < previousPrice) {
+    Wishlist.find({ products: String(product._id) }).select("user").lean()
+      .then((wishlists) => Promise.all(wishlists.map((wishlist) =>
+        pushToUser(wishlist.user, {
+          type: "wishlist:price-drop",
+          title: "A wishlist item just dropped in price",
+          body: `${product.name} is now ₹${Number(product.price).toLocaleString("en-IN")} (was ₹${previousPrice.toLocaleString("en-IN")}).`,
+          tag: `price-drop-${product._id}`,
+          url: `/product/${product._id}`,
+        })
+      )))
+      .catch((error) => console.warn("[price-drop] notification failed:", error.message));
+  }
 
   // Remove GridFS files the admin took off this product.
   const keptMedia = new Set([

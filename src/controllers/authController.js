@@ -395,6 +395,7 @@ const updateMe = asyncHandler(
       mobile,
       shippingAddress,
       billingAddress,
+      savedAddresses,
     } = req.body;
 
     const user =
@@ -519,6 +520,29 @@ const updateMe = asyncHandler(
         String(
           billingAddress
         ).trim();
+    }
+
+    if (savedAddresses !== undefined) {
+      if (!Array.isArray(savedAddresses) || savedAddresses.length > 10) {
+        throw new ApiError(400, "You can save up to 10 addresses.");
+      }
+      user.savedAddresses = savedAddresses.map((address) => ({
+        id: String(address.id || "").trim(),
+        label: String(address.label || "Home").trim().slice(0, 40),
+        firstName: String(address.firstName || "").trim(),
+        lastName: String(address.lastName || "").trim(),
+        phone: String(address.phone || "").trim(),
+        email: String(address.email || "").trim().toLowerCase(),
+        address: String(address.address || "").trim(),
+        apartment: String(address.apartment || "").trim(),
+        city: String(address.city || "").trim(),
+        state: String(address.state || "").trim(),
+        country: String(address.country || "India").trim(),
+        pincode: String(address.pincode || "").trim(),
+      }));
+      if (user.savedAddresses.some((address) => !address.id)) {
+        throw new ApiError(400, "Each saved address needs an id.");
+      }
     }
 
     await user.save();

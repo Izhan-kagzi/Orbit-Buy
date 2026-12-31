@@ -78,6 +78,24 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
+    savedAddresses: {
+      type: [{
+        id: { type: String, required: true },
+        label: { type: String, default: "Home", trim: true },
+        firstName: { type: String, default: "", trim: true },
+        lastName: { type: String, default: "", trim: true },
+        phone: { type: String, default: "", trim: true },
+        email: { type: String, default: "", trim: true, lowercase: true },
+        address: { type: String, default: "", trim: true },
+        apartment: { type: String, default: "", trim: true },
+        city: { type: String, default: "", trim: true },
+        state: { type: String, default: "", trim: true },
+        country: { type: String, default: "India", trim: true },
+        pincode: { type: String, default: "", trim: true },
+      }],
+      default: [],
+    },
+
     // =====================================================
     // ROLE
     // =====================================================
